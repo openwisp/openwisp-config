@@ -66,9 +66,6 @@ jobs:
         if: ${{ !cancelled() && steps.deps.conclusion == 'success' }}
         run: ./runtests
 
-      - name: CI entry point tests
-        run: python -m unittest discover -s openwisp-config/tests -p 'test_ci_*.py'
-
   build:
     name: Build and Upload Packages
     needs: test

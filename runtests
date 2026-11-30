@@ -5,14 +5,16 @@ import subprocess
 import sys
 from pathlib import Path
 
-from openwisp_utils.test.runner import (
-    InvalidTestArgument,
-    compile_test_file_pattern,
-    parse_test_files,
-)
+from openwisp_utils.test.runner import (InvalidTestArgument,
+                                        compile_test_file_pattern,
+                                        parse_test_files)
 
 
 def main():
+    ci_tests = (
+        "openwisp-config/tests/test_ci_entrypoint.py",
+        "openwisp-config/tests/test_ci_installer.py",
+    )
     tests = (
         "test_remove_default_wifi.lua",
         "test_restore_unmanaged.lua",
@@ -25,27 +27,46 @@ def main():
         "test_utils.lua",
         "test_random_number.lua",
     )
-    pattern = compile_test_file_pattern(("openwisp-config/tests",), kind="lua")
-    try:
-        files, _ = parse_test_files(
-            sys.argv[1:], pattern, ("-v",), require_exists=False
-        )
-        selected = [Path(match.group(0)).name for match in files]
-        for name in selected:
-            if name not in tests:
-                raise InvalidTestArgument(f"Unsupported test argument: {name}")
-    except InvalidTestArgument as error:
-        print(error, file=sys.stderr)
-        return 2
-    if not selected:
-        status = subprocess.call(["luacheck", "./openwisp-config/", "-a"])
-        if status:
-            return status
-        selected = tests
+    ci_pattern = None
+    if len(sys.argv) == 2 and sys.argv[1] in ci_tests:
+        selected = []
+        ci_pattern = Path(sys.argv[1]).name
+    else:
+        pattern = compile_test_file_pattern(("openwisp-config/tests",), kind="lua")
+        try:
+            files, _ = parse_test_files(
+                sys.argv[1:], pattern, ("-v",), require_exists=False
+            )
+            selected = [Path(match.group(0)).name for match in files]
+            for name in selected:
+                if name not in tests:
+                    raise InvalidTestArgument(f"Unsupported test argument: {name}")
+        except InvalidTestArgument as error:
+            print(error, file=sys.stderr)
+            return 2
+        if not selected:
+            status = subprocess.call(["luacheck", "./openwisp-config/", "-a"])
+            if status:
+                return status
+            selected = tests
+            ci_pattern = "test_ci_*.py"
     for test in selected:
         status = subprocess.call(["lua", test, "-v"], cwd="openwisp-config/tests")
         if status:
             return status
+    if ci_pattern:
+        return subprocess.call(
+            [
+                sys.executable,
+                "-m",
+                "unittest",
+                "discover",
+                "-s",
+                "openwisp-config/tests",
+                "-p",
+                ci_pattern,
+            ]
+        )
     return 0
 
 
