@@ -1,11 +1,14 @@
 """Verify the supported test selectors and flags passed to the Lua runner."""
 
 import os
+import runpy
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -69,10 +72,39 @@ class TestCiEntrypoint(unittest.TestCase):
         self.assertEqual(calls.splitlines(), ["lua test_net.lua -v"])
 
     def test_default_includes_lint_and_all_lua_tests(self):
-        result, calls = self.run_entrypoint()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(calls.splitlines()[0], "luacheck ./openwisp-config/ -a")
-        self.assertEqual(len(calls.splitlines()), 11)
+        with patch.object(sys, "argv", ["runtests"]):
+            with patch("subprocess.call", return_value=0) as call:
+                with self.assertRaises(SystemExit) as result:
+                    runpy.run_path(str(ROOT / "runtests"), run_name="__main__")
+        self.assertEqual(result.exception.code, 0)
+        self.assertEqual(
+            call.call_args_list[0].args[0], ["luacheck", "./openwisp-config/", "-a"]
+        )
+        self.assertEqual(len(call.call_args_list), 12)
+        self.assertEqual(
+            " ".join(call.call_args.args[0]),
+            f"{sys.executable} -m unittest discover -s openwisp-config/tests -p test_ci_*.py",
+        )
+
+    def test_focused_ci_test_uses_entry_point(self):
+        with patch.object(
+            sys, "argv", ["runtests", "openwisp-config/tests/test_ci_installer.py"]
+        ):
+            with patch("subprocess.call", return_value=0) as call:
+                with self.assertRaises(SystemExit) as result:
+                    runpy.run_path(str(ROOT / "runtests"), run_name="__main__")
+        self.assertEqual(result.exception.code, 0)
+        self.assertEqual(
+            " ".join(call.call_args.args[0]),
+            f"{sys.executable} -m unittest discover -s openwisp-config/tests -p test_ci_installer.py",
+        )
+
+    def test_extra_test_failure_is_reported(self):
+        with patch.object(sys, "argv", ["runtests"]):
+            with patch("subprocess.call", side_effect=[0] * 11 + [1]):
+                with self.assertRaises(SystemExit) as result:
+                    runpy.run_path(str(ROOT / "runtests"), run_name="__main__")
+        self.assertEqual(result.exception.code, 1)
 
     def test_rejects_symlinked_test_file(self):
         with tempfile.TemporaryDirectory() as directory:

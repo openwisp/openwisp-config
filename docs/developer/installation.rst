@@ -128,9 +128,8 @@ To run a single Lua test file, pass its path, for example:
 
     ./runtests openwisp-config/tests/test_net.lua
 
-Alternatively, you can run specific tests, e.g.:
+To run the test-entry-point checks separately:
 
 .. code-block:: shell
 
-    cd openwisp-config/tests/
-    lua test_utils.lua -v
+    ./runtests openwisp-config/tests/test_ci_entrypoint.py
