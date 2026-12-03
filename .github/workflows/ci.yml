@@ -44,7 +44,7 @@ jobs:
         # Pilot: this pin predates the next openwisp-actions release.
         uses: openwisp/openwisp-actions/.github/actions/apt-cache@0617d6c25a423dd924c1bfba3845e9c127260464 # zizmor: ignore[stale-action-refs]
         with:
-          mode: write
+          mode: restore
           image-os: ${{ steps.platform.outputs.image_os }}
           image-version: ${{ steps.platform.outputs.image_version }}
 
