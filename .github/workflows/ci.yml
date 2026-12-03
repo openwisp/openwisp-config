@@ -41,8 +41,8 @@ jobs:
           echo "image_version=$ImageVersion" >> "$GITHUB_OUTPUT"
 
       - name: Prepare APT cache
-        # APT cache implementation from openwisp-actions #58.
-        uses: openwisp/openwisp-actions/.github/actions/apt-cache@0617d6c25a423dd924c1bfba3845e9c127260464
+        # Pilot: this pin predates the next openwisp-actions release.
+        uses: openwisp/openwisp-actions/.github/actions/apt-cache@0617d6c25a423dd924c1bfba3845e9c127260464 # zizmor: ignore[stale-action-refs]
         with:
           mode: write
           image-os: ${{ steps.platform.outputs.image_os }}
@@ -64,7 +64,7 @@ jobs:
         run: ./install-ci-deps.sh
 
       - name: Save APT downloads
-        uses: openwisp/openwisp-actions/.github/actions/apt-cache@0617d6c25a423dd924c1bfba3845e9c127260464
+        uses: openwisp/openwisp-actions/.github/actions/apt-cache@0617d6c25a423dd924c1bfba3845e9c127260464 # zizmor: ignore[stale-action-refs]
         with:
           mode: save
           image-os: ${{ steps.platform.outputs.image_os }}
