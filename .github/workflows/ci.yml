@@ -36,7 +36,17 @@ jobs:
 
       - name: Identify runner image
         id: platform
-        run: echo "image_os=$ImageOS" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "image_os=$ImageOS" >> "$GITHUB_OUTPUT"
+          echo "image_version=$ImageVersion" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare APT cache
+        # APT cache implementation from openwisp-actions #58.
+        uses: openwisp/openwisp-actions/.github/actions/apt-cache@0617d6c25a423dd924c1bfba3845e9c127260464
+        with:
+          mode: write
+          image-os: ${{ steps.platform.outputs.image_os }}
+          image-version: ${{ steps.platform.outputs.image_version }}
 
       - name: Cache pip downloads
         id: cache
@@ -52,6 +62,13 @@ jobs:
       - name: Install Dependencies
         id: deps
         run: ./install-ci-deps.sh
+
+      - name: Save APT downloads
+        uses: openwisp/openwisp-actions/.github/actions/apt-cache@0617d6c25a423dd924c1bfba3845e9c127260464
+        with:
+          mode: save
+          image-os: ${{ steps.platform.outputs.image_os }}
+          image-version: ${{ steps.platform.outputs.image_version }}
 
       - name: QA-Checks
         run: ./run-qa-checks
