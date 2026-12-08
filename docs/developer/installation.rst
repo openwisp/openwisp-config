@@ -160,6 +160,13 @@ package:
 Replace ``<version>`` with the release tag and copy the resulting checksum
 to ``PKG_HASH``.
 
+.. note::
+
+    Update the feed's copies of OpenWrt integration files to include
+    relevant changes from the release, following the `OpenWrt integration
+    file requirements
+    <https://github.com/openwrt/packages/blob/master/CONTRIBUTING.md#openwrt-integration-files>`_.
+
 Commit the changes according to the `OpenWrt package contribution
 guidelines
 <https://github.com/openwrt/packages/blob/master/CONTRIBUTING.md>`_ and
