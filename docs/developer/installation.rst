@@ -162,7 +162,7 @@ to ``PKG_HASH``.
 
 .. note::
 
-    Update the feed's copies of OpenWrt integration files to include
+    Copy or update OpenWrt integration files in the feed to include
     relevant changes from the release, following the `OpenWrt integration
     file requirements
     <https://github.com/openwrt/packages/blob/master/CONTRIBUTING.md#openwrt-integration-files>`_.
