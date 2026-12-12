@@ -200,6 +200,7 @@ REGISTRATION_PARAMETERS="$WORKING_DIR/registration_parameters"
 TEST_CHECKSUM="$WORKING_DIR/test_checksum"
 UPDATE_INFO="$WORKING_DIR/update_info"
 STATUS_REPORT="$WORKING_DIR/status_report"
+PENDING_REPORT="$WORKING_DIR/pending_report"
 APPLYING_CONF="$WORKING_DIR/applying_conf"
 UPDATE_CONFIG_LOG="$WORKING_DIR/update-config.log"
 BOOTUP="$WORKING_DIR/bootup"
@@ -622,10 +623,9 @@ print_error_logs() {
 
 # report configuration status: "applied" or "error"
 report_status() {
-	local exit_code status error_reason_payload error_log
+	local exit_code status error_reason_payload
 	if [ "$1" = "error" ]; then
-		error_log=$(print_error_logs)
-		error_reason_payload="error_reason=$error_log"
+		error_reason_payload="error_reason=$2"
 	fi
 	$FETCH_COMMAND -i --data "key=$KEY&status=$1" \
 		--data-urlencode "$error_reason_payload" \
@@ -825,6 +825,7 @@ update_configuration() {
 		result=$?
 	fi
 
+	local status_to_report error_reason="" pending_marker_saved=0
 	if [ "$result" -eq "0" ]; then
 		logger "Configuration applied successfully" \
 			-t openwisp \
@@ -833,14 +834,37 @@ update_configuration() {
 		env -i ACTION="config-applied" /sbin/hotplug-call openwisp
 		# store the new checksum as last known checksum
 		cp "$CONFIGURATION_CHECKSUM" "$PERSISTENT_CHECKSUM"
-		retry_with_backoff report_status "applied"
+		status_to_report="applied"
 	else
-		retry_with_backoff report_status "error"
+		status_to_report="error"
+		error_reason=$(print_error_logs)
 	fi
-	# if reporting of the status fails, let it retry in the next cycle
-	# shellcheck disable=SC2181
-	if [ "$?" -ne "0" ]; then
-		rm -f $CONFIGURATION_CHECKSUM $PERSISTENT_CHECKSUM
+
+	# Der Marker übersteht weitere Polling-Zyklen und einen Agent-Neustart
+	# im selben Boot. /tmp/openwisp ist flüchtig. Das Umbenennen verhindert
+	# einen unvollständigen Marker, falls das Schreiben abbricht.
+	if (umask 077 && printf '%s\n' "$status_to_report" "$LOCAL_CHECKSUM" "$error_reason" >"${PENDING_REPORT}.tmp") \
+		&& mv "${PENDING_REPORT}.tmp" "$PENDING_REPORT"; then
+		pending_marker_saved=1
+	else
+		rm -f "${PENDING_REPORT}.tmp"
+		logger -s "Failed to persist pending report marker, " \
+			"falling back to checksum invalidation on failure" \
+			-t openwisp \
+			-p daemon.warning
+	fi
+
+	if retry_with_backoff report_status "$status_to_report" "$error_reason"; then
+		rm -f "$PENDING_REPORT"
+	else
+		logger -s "report_status failed, will retry in the next cycle" \
+			-t openwisp \
+			-p daemon.warning
+		# configuration_changed vergleicht mit der temporären Prüfsumme.
+		# Beim Agent-Neustart wird sie aus der dauerhaften Datei geladen.
+		if [ "$pending_marker_saved" -eq "0" ]; then
+			rm -f "$CONFIGURATION_CHECKSUM" "$PERSISTENT_CHECKSUM"
+		fi
 	fi
 
 	rm $APPLYING_CONF
@@ -977,6 +1001,40 @@ else
 	env -i ACTION="restart" /sbin/hotplug-call openwisp
 fi
 
+retry_pending_report() {
+	local pending_status pending_checksum error_reason
+	if [ ! -f "$PENDING_REPORT" ]; then
+		return 0
+	fi
+	{
+		IFS= read -r pending_status
+		IFS= read -r pending_checksum
+		error_reason=$(cat)
+	} <"$PENDING_REPORT"
+	case "$pending_status" in
+		applied | error) ;;
+		*)
+			logger -s "Pending report marker has invalid status '$pending_status', discarding" \
+				-t openwisp \
+				-p daemon.err
+			rm -f "$PENDING_REPORT"
+			return 1
+			;;
+	esac
+	# Der Prüfsummenvergleich schützt auch nach einem Rückfall auf die
+	# zuletzt erfolgreich angewendete Konfiguration.
+	if [ -z "$pending_checksum" ] || [ "$pending_checksum" != "$(tail -n 1 "$CONFIGURATION_CHECKSUM")" ]; then
+		rm -f "$PENDING_REPORT"
+		return 0
+	fi
+	logger "Retrying pending report_status: $pending_status" \
+		-t openwisp \
+		-p daemon.info
+	if retry_with_backoff report_status "$pending_status" "$error_reason"; then
+		rm -f "$PENDING_REPORT"
+	fi
+}
+
 while true; do
 	# check management interface at each iteration
 	# (because the address may change due to
@@ -984,9 +1042,16 @@ while true; do
 	discover_management_ip
 
 	configuration_changed
+	config_change_status=$?
 
-	if [ "$?" -eq "1" ]; then
+	if [ "$config_change_status" -eq "1" ]; then
 		update_configuration
+	elif [ "$config_change_status" -eq "0" ] && [ -f "$PENDING_REPORT" ]; then
+		# Retry a previously failed report_status without re-downloading.
+		# Only do this after a confirmed no-change result (exit 0); other
+		# exit codes indicate checksum fetch failures and the pending
+		# applied/error status could no longer be accurate.
+		retry_pending_report
 	fi
 	env -i ACTION="end-of-cycle" /sbin/hotplug-call openwisp
 

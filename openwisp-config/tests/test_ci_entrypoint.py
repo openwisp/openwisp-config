@@ -80,10 +80,14 @@ class TestCiEntrypoint(unittest.TestCase):
         self.assertEqual(
             call.call_args_list[0].args[0], ["luacheck", "./openwisp-config/", "-a"]
         )
-        self.assertEqual(len(call.call_args_list), 12)
+        self.assertEqual(len(call.call_args_list), 13)
         self.assertEqual(
-            " ".join(call.call_args.args[0]),
+            " ".join(call.call_args_list[-2].args[0]),
             f"{sys.executable} -m unittest discover -s openwisp-config/tests -p test_ci_*.py",
+        )
+        self.assertEqual(
+            call.call_args.args[0],
+            ["sh", "openwisp-config/tests/test_pending_report.sh"],
         )
 
     def test_focused_ci_test_uses_entry_point(self):
