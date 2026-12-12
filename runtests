@@ -11,6 +11,10 @@ from openwisp_utils.test.runner import (InvalidTestArgument,
 
 
 def main():
+    pending_report_test = "openwisp-config/tests/test_pending_report.sh"
+    if sys.argv[1:] == [pending_report_test]:
+        return subprocess.call(["sh", pending_report_test])
+
     ci_tests = (
         "openwisp-config/tests/test_ci_entrypoint.py",
         "openwisp-config/tests/test_ci_installer.py",
@@ -55,7 +59,7 @@ def main():
         if status:
             return status
     if ci_pattern:
-        return subprocess.call(
+        status = subprocess.call(
             [
                 sys.executable,
                 "-m",
@@ -67,6 +71,9 @@ def main():
                 ci_pattern,
             ]
         )
+        if status or ci_pattern != "test_ci_*.py":
+            return status
+        return subprocess.call(["sh", pending_report_test])
     return 0
 
 

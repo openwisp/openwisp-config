@@ -840,17 +840,9 @@ update_configuration() {
 		status_to_report="error"
 	fi
 
-	# Persist the pending status BEFORE calling report_status so that the
-	# retry on the next polling cycle does not lose the status if
-	# report_status fails or the agent is interrupted between the retry
-	# attempt and the post-success cleanup. The marker is removed only
-	# after report_status succeeds. Note: PENDING_REPORT lives in
-	# WORKING_DIR alongside the other agent markers, so when WORKING_DIR
-	# is on tmpfs (the default) the marker does NOT survive a reboot;
-	# the retry guarantee is cross-polling-cycle within the same agent
-	# session, not across reboots.
-	# Write atomically via a tmp file + rename so a partial write (e.g.
-	# full disk) cannot leave a truncated marker behind.
+	# Der Marker übersteht weitere Polling-Zyklen und einen Agent-Neustart
+	# im selben Boot. /tmp/openwisp ist flüchtig. Das Umbenennen verhindert
+	# einen unvollständigen Marker, falls das Schreiben abbricht.
 	if printf '%s\n' "$status_to_report" >"${PENDING_REPORT}.tmp" \
 		&& mv "${PENDING_REPORT}.tmp" "$PENDING_REPORT"; then
 		pending_marker_saved=1
@@ -862,23 +854,14 @@ update_configuration() {
 			-p daemon.warning
 	fi
 
-	retry_with_backoff report_status "$status_to_report"
-	# shellcheck disable=SC2181
-	if [ "$?" -eq "0" ]; then
+	if retry_with_backoff report_status "$status_to_report"; then
 		rm -f "$PENDING_REPORT"
 	else
 		logger -s "report_status failed, will retry in the next cycle" \
 			-t openwisp \
 			-p daemon.warning
-		# If the marker could not be saved, restore the pre-#251
-		# behaviour: invalidate BOTH checksum files so the next cycle
-		# forces a re-download. Removing only PERSISTENT_CHECKSUM is
-		# not enough -- configuration_changed reads CURRENT_CHECKSUM
-		# from CONFIGURATION_CHECKSUM (which still contains the latest
-		# remote value from this cycle) before fetching the new remote
-		# value, so if the controller has not changed the comparison
-		# would short-circuit to "no change" and the retry path would
-		# never trigger.
+		# configuration_changed vergleicht mit der temporären Prüfsumme.
+		# Beim Agent-Neustart wird sie aus der dauerhaften Datei geladen.
 		if [ "$pending_marker_saved" -eq "0" ]; then
 			rm -f "$CONFIGURATION_CHECKSUM" "$PERSISTENT_CHECKSUM"
 		fi
@@ -1040,9 +1023,7 @@ retry_pending_report() {
 	logger "Retrying pending report_status: $pending_status" \
 		-t openwisp \
 		-p daemon.info
-	retry_with_backoff report_status "$pending_status"
-	# shellcheck disable=SC2181
-	if [ "$?" -eq "0" ]; then
+	if retry_with_backoff report_status "$pending_status"; then
 		rm -f "$PENDING_REPORT"
 	fi
 }
