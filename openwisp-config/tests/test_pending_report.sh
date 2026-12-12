@@ -37,9 +37,11 @@ apply_configuration() {
 	applies=$((applies + 1))
 	return "$apply_result"
 }
+print_error_logs() { printf '%s\n' "$current_reason"; }
 report_status() {
 	reports=$((reports + 1))
 	reported_status=$1
+	reported_reason=$2
 	return "$report_result"
 }
 mv() {
@@ -68,7 +70,8 @@ reset_state() {
 	config='Test configuration'
 	remote_checksum=$(printf '%s\n' "$config" | md5sum | cut -d ' ' -f 1)
 	checksum_result=0 apply_result=0 report_result=0 marker_writable=1
-	downloads=0 applies=0 reports=0 reported_status=''
+	downloads=0 applies=0 reports=0 reported_status='' reported_reason=''
+	current_reason=''
 }
 
 cycle() {
@@ -89,7 +92,7 @@ reset_state report_recovery
 report_result=3
 cycle
 expect test -f "$PENDING_REPORT"
-expect test "$(cat "$PENDING_REPORT")" = applied
+expect test "$(head -n 1 "$PENDING_REPORT")" = applied
 expect cmp -s "$CONFIGURATION_CHECKSUM" "$PERSISTENT_CHECKSUM"
 checksum_result=2
 cycle
@@ -130,13 +133,35 @@ expect test ! -e "$PENDING_REPORT"
 
 reset_state error_retry
 apply_result=1 report_result=3
+current_reason=$(printf '%s\n' 'Ursprünglicher Fehler' 'Zweite Zeile')
+original_reason=$current_reason
 cycle
-expect test "$(cat "$PENDING_REPORT")" = error
+expect test "$(head -n 1 "$PENDING_REPORT")" = error
+current_reason='Neuere, unbeteiligte Logzeile'
 report_result=0
 cycle
 expect test "$reported_status" = error
+replayed_reason=$reported_reason
 expect test "$applies" -eq 1
 expect test "$reports" -eq 2
 expect test ! -e "$PENDING_REPORT"
 
-printf 'PASS: 5 pending-report scenarios\n'
+reset_state stale_error
+cycle
+previous_checksum=$remote_checksum
+config='Other test configuration'
+remote_checksum=$(printf '%s\n' "$config" | md5sum | cut -d ' ' -f 1)
+apply_result=1 report_result=3
+cycle
+expect test "$reported_status" = error
+expect test -f "$PENDING_REPORT"
+checksum_result=2
+cycle
+checksum_result=0 report_result=0 remote_checksum=$previous_checksum
+cycle
+expect test "$reports" -eq 2
+expect test "$downloads" -eq 2
+expect test ! -e "$PENDING_REPORT"
+
+expect test "$original_reason" = "$replayed_reason"
+printf 'PASS: 6 pending-report scenarios\n'

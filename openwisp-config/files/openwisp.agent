@@ -623,10 +623,9 @@ print_error_logs() {
 
 # report configuration status: "applied" or "error"
 report_status() {
-	local exit_code status error_reason_payload error_log
+	local exit_code status error_reason_payload
 	if [ "$1" = "error" ]; then
-		error_log=$(print_error_logs)
-		error_reason_payload="error_reason=$error_log"
+		error_reason_payload="error_reason=$2"
 	fi
 	$FETCH_COMMAND -i --data "key=$KEY&status=$1" \
 		--data-urlencode "$error_reason_payload" \
@@ -826,7 +825,7 @@ update_configuration() {
 		result=$?
 	fi
 
-	local status_to_report pending_marker_saved=0
+	local status_to_report error_reason="" pending_marker_saved=0
 	if [ "$result" -eq "0" ]; then
 		logger "Configuration applied successfully" \
 			-t openwisp \
@@ -838,12 +837,13 @@ update_configuration() {
 		status_to_report="applied"
 	else
 		status_to_report="error"
+		error_reason=$(print_error_logs)
 	fi
 
 	# Der Marker übersteht weitere Polling-Zyklen und einen Agent-Neustart
 	# im selben Boot. /tmp/openwisp ist flüchtig. Das Umbenennen verhindert
 	# einen unvollständigen Marker, falls das Schreiben abbricht.
-	if printf '%s\n' "$status_to_report" >"${PENDING_REPORT}.tmp" \
+	if (umask 077 && printf '%s\n' "$status_to_report" "$LOCAL_CHECKSUM" "$error_reason" >"${PENDING_REPORT}.tmp") \
 		&& mv "${PENDING_REPORT}.tmp" "$PENDING_REPORT"; then
 		pending_marker_saved=1
 	else
@@ -854,7 +854,7 @@ update_configuration() {
 			-p daemon.warning
 	fi
 
-	if retry_with_backoff report_status "$status_to_report"; then
+	if retry_with_backoff report_status "$status_to_report" "$error_reason"; then
 		rm -f "$PENDING_REPORT"
 	else
 		logger -s "report_status failed, will retry in the next cycle" \
@@ -1002,14 +1002,15 @@ else
 fi
 
 retry_pending_report() {
-	local pending_status
+	local pending_status pending_checksum error_reason
 	if [ ! -f "$PENDING_REPORT" ]; then
 		return 0
 	fi
-	# Trim whitespace to tolerate an occasional trailing newline.
-	pending_status=$(tr -d '[:space:]' <"$PENDING_REPORT")
-	# Validate against the same known-good set accepted by report_status.
-	# update_configuration() only ever writes "applied" or "error" today.
+	{
+		IFS= read -r pending_status
+		IFS= read -r pending_checksum
+		error_reason=$(cat)
+	} <"$PENDING_REPORT"
 	case "$pending_status" in
 		applied | error) ;;
 		*)
@@ -1020,10 +1021,16 @@ retry_pending_report() {
 			return 1
 			;;
 	esac
+	# Der Prüfsummenvergleich schützt auch nach einem Rückfall auf die
+	# zuletzt erfolgreich angewendete Konfiguration.
+	if [ -z "$pending_checksum" ] || [ "$pending_checksum" != "$(tail -n 1 "$CONFIGURATION_CHECKSUM")" ]; then
+		rm -f "$PENDING_REPORT"
+		return 0
+	fi
 	logger "Retrying pending report_status: $pending_status" \
 		-t openwisp \
 		-p daemon.info
-	if retry_with_backoff report_status "$pending_status"; then
+	if retry_with_backoff report_status "$pending_status" "$error_reason"; then
 		rm -f "$PENDING_REPORT"
 	fi
 }
