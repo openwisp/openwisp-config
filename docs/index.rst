@@ -30,3 +30,4 @@ For a comprehensive overview of features, please refer to the
     :maxdepth: 2
 
     developer/installation.rst
+    developer/releasing.rst
