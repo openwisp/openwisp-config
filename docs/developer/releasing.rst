@@ -15,7 +15,7 @@ In `admin/openwisp-config/Makefile
 2. Reset ``PKG_RELEASE`` to ``1``.
 3. Update ``PKG_HASH`` with the SHA-256 checksum of the release tarball.
 
-Calculate the checksum from the same GitHub codeload URL used by the
+Calculate the checksum from the same GitHub source archive URL used by the
 package:
 
 .. code-block:: shell
