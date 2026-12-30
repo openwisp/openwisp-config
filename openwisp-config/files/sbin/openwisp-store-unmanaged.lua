@@ -75,6 +75,17 @@ for _, section in pairs(section_list) do
   end
 end
 
+local store_order = {}
+for config_name, config_values in pairs(unmanaged_map) do
+  local idx = 0
+  for _, element in ipairs(config_values) do
+    if element.name or element.type then
+      store_order[config_name .. ':' .. (element.type or element.name or '')] = idx
+      idx = idx + 1
+    end
+  end
+end
+
 -- cleanup temporary files to avoid conflicts
 os.execute('mkdir -p ' .. uci_tmp_path)
 os.execute('rm -rf ' .. unmanaged_path)
@@ -93,7 +104,8 @@ for config_name, config_values in pairs(unmanaged_map) do
     local written_indices = {}
     local function store_section(section)
       local name = utils.write_uci_section(unmanaged, config_name, section, true)
-      if name then written_indices[name] = section['.index'] or '' end
+      local key = config_name .. ':' .. (section['.type'] or section['.name'] or '')
+      if name then written_indices[name] = store_order[key] or '' end
     end
     for _, element in pairs(config_values) do
       if element.name then

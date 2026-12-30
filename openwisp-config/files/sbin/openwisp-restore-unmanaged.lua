@@ -49,13 +49,17 @@ local function restore_file(file)
     table.insert(sections, section)
   end)
   local indices = read_indices(unmanaged_path .. file .. '.index')
+
+  local relative_indices = {}
+  for line_num, idx in pairs(indices) do
+    relative_indices[tonumber(line_num) or 0] = idx
+  end
   local restored = {}
   for position, section in ipairs(sections) do
     standard:delete(file, section['.name'])
     local name = utils.write_uci_section(standard, file, section, true)
-    if name and indices[position] then
-      table.insert(restored, {name = name, index = indices[position], position = position})
-    end
+    local saved_idx = relative_indices[position] or position - 1
+    table.insert(restored, {name = name, index = saved_idx, position = position})
   end
   if #restored > 0 then
     local count = 0
