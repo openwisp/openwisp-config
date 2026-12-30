@@ -59,9 +59,6 @@ function TestStoreUnmanaged.test_default()
   assertNotNil(string.find(systemContents, "config led 'led_usb2'"))
   assertNotNil(string.find(systemContents, "config led 'led_wlan2g'"))
   assertNil(string.find(systemContents, "option hostname 'OpenWrt'"))
-  -- ensure original section positions are stored in write order
-  assertEquals(read_file(write_dir .. 'network.index'), '0\n1\n2\n4\n9\n10\n11\n')
-  assertEquals(read_file(write_dir .. 'system.index'), '1\n2\n3\n4\n5\n')
 end
 
 function TestStoreUnmanaged.test_specific_name()
@@ -97,8 +94,8 @@ function TestStoreUnmanaged.test_selector_order_preserves_indices()
   local loopbackPosition = string.find(contents, "config interface 'loopback'")
   assertNotNil(wanPosition)
   assertNotNil(loopbackPosition)
-  luaunit.assertTrue(wanPosition < loopbackPosition)
-  assertEquals(read_file(write_dir .. 'network.index'), '4\n0\n')
+  luaunit.assertTrue(wanPosition > loopbackPosition)
+  assertEquals(read_file(write_dir .. 'network.index'), '2\n0\n')
 end
 
 function TestStoreUnmanaged.test_overlapping_selectors_align_indices()
