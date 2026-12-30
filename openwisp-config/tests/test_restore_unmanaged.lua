@@ -121,6 +121,13 @@ function TestRestoreUnmanaged.test_invalid_index_falls_back()
   luaunit.assertNotNil(string.find(contents, "option ifname 'eth0'"))
 end
 
+function TestRestoreUnmanaged.test_missing_index_appends_sections()
+  restore_unmanaged('--test=1')
+  local headers = config_headers(read_network())
+  luaunit.assertEquals(headers[#headers - 1], "config interface 'lan'")
+  luaunit.assertEquals(headers[#headers], "config interface 'wan'")
+end
+
 function TestRestoreUnmanaged.test_invalid_index_warns()
   write_index('0\nnot-an-index\n\n')
   local messages = {}
