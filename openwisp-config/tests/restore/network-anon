@@ -1,0 +1,6 @@
+config interface 'lan'
+	option ifname 'eth0'
+	option unmanaged_test '1'
+
+config globals
+	option ula_prefix 'fd8e:f40a:6701::/48'

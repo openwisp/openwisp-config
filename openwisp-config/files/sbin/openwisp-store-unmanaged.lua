@@ -32,6 +32,12 @@ local function empty_file(path)
   file:close()
 end
 
+local function write_index_file(path, indices)
+  local file = io.open(path, 'w')
+  for _, index in ipairs(indices) do file:write(tostring(index), '\n') end
+  file:close()
+end
+
 -- convert list of sections in a table with a structure like:
 -- {
 --   network = {
@@ -84,16 +90,24 @@ for config_name, config_values in pairs(unmanaged_map) do
   if uci_table then
     -- create empty file
     empty_file(unmanaged_path .. config_name)
-    for i, element in pairs(config_values) do
+    local written_indices = {}
+    local function store_section(section)
+      local name = utils.write_uci_section(unmanaged, config_name, section, true)
+      if name then written_indices[name] = section['.index'] or '' end
+    end
+    for _, element in pairs(config_values) do
       if element.name then
         local section = uci_table[element.name]
-        if section then utils.write_uci_section(unmanaged, config_name, section, true) end
+        if section then store_section(section) end
       else
-        standard:foreach(config_name, element.type, function(section)
-          utils.write_uci_section(unmanaged, config_name, section, true)
-        end)
+        standard:foreach(config_name, element.type, store_section)
       end
     end
+    local indices = {}
+    unmanaged:foreach(config_name, nil, function(section)
+      table.insert(indices, written_indices[section['.name']] or '')
+    end)
+    write_index_file(unmanaged_path .. config_name .. '.index', indices)
   end
   unmanaged:commit(config_name)
 end

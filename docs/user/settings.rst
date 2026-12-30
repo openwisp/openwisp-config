@@ -309,3 +309,6 @@ In the previous example, the loopback interface, all ``led settings``, all
 ``switch`` and ``switch_vlan`` directives will never be overwritten by the
 remote configuration and will only be editable via SSH or via the web
 interface.
+
+Unmanaged sections keep their original position in the configuration file
+after a configuration update.

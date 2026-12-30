@@ -68,6 +68,7 @@ function utils.write_uci_section(cursor, config, section, merge_list)
   for key, value in utils.sorted_pairs(section) do
     utils.write_uci_option(cursor, config, name, key, value, merge_list)
   end
+  return name
 end
 
 -- abstraction for "uci set" which handles corner cases

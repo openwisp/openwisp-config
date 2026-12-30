@@ -13,8 +13,18 @@ local assertEquals = luaunit.assertEquals
 
 local function _clean()
   os.remove(write_dir .. 'network')
+  os.remove(write_dir .. 'network.index')
   os.remove(write_dir .. 'system')
+  os.remove(write_dir .. 'system.index')
   os.remove(write_dir)
+end
+
+local function read_file(path)
+  local file = io.open(path)
+  assertNotNil(file)
+  local contents = file:read('*all')
+  file:close()
+  return contents
 end
 
 TestStoreUnmanaged = {setUp = _clean, tearDown = _clean}
@@ -60,6 +70,7 @@ function TestStoreUnmanaged.test_specific_name()
   assertNil(string.find(contents, "config led 'led_usb1'"))
   assertNil(string.find(contents, "option hostname 'OpenWrt'"))
   assertNotNil(string.find(contents, "list server '1.openwrt.pool.ntp.org'"))
+  assertEquals(read_file(write_dir .. 'system.index'), '1\n')
 end
 
 function TestStoreUnmanaged.test_specific_type()
@@ -73,6 +84,31 @@ function TestStoreUnmanaged.test_specific_type()
   assertNotNil(string.find(contents, "config led 'led_wlan2g'"))
   assertNil(string.find(contents, "option hostname 'OpenWrt'"))
   assertNil(string.find(contents, "list server '1.openwrt.pool.ntp.org'"))
+  assertEquals(read_file(write_dir .. 'system.index'), '2\n3\n4\n5\n')
+end
+
+function TestStoreUnmanaged.test_selector_order_preserves_indices()
+  store_unmanaged('--test=1', '-o="network.wan network.loopback"')
+  local contents = read_file(write_dir .. 'network')
+  local wanPosition = string.find(contents, "config interface 'wan'")
+  local loopbackPosition = string.find(contents, "config interface 'loopback'")
+  assertNotNil(wanPosition)
+  assertNotNil(loopbackPosition)
+  luaunit.assertTrue(wanPosition > loopbackPosition)
+  assertEquals(read_file(write_dir .. 'network.index'), '2\n0\n')
+end
+
+function TestStoreUnmanaged.test_overlapping_selectors_align_indices()
+  store_unmanaged('--test=1', '-o="network.lan network.@interface"')
+  local contents = read_file(write_dir .. 'network')
+  local headers = {}
+  for line in string.gmatch(contents, '[^\r\n]+') do
+    if string.sub(line, 1, 7) == 'config ' then table.insert(headers, line) end
+  end
+  assertEquals(headers[1], "config interface 'lan'")
+  assertEquals(headers[2], "config interface 'loopback'")
+  assertEquals(#headers, 6, 'duplicate named section must be stored once')
+  assertEquals(read_file(write_dir .. 'network.index'), '2\n0\n4\n6\n7\n8\n')
 end
 
 function TestStoreUnmanaged.test_unrecognized_config_option()
@@ -94,6 +130,7 @@ end
 function TestStoreUnmanaged.test_unrecognized_config()
   store_unmanaged('--test=1', '-o="totally.@wrong"')
   assertNil(io.open(write_dir .. 'totally'))
+  assertNil(io.open(write_dir .. 'totally.index'))
 end
 
 function TestStoreUnmanaged.test_duplicate_list()

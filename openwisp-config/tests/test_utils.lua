@@ -338,6 +338,31 @@ function TestUtils.test_sorted_pairs()
   luaunit.assertEquals(list, expected)
 end
 
+function TestUtils.test_write_uci_section_returns_name()
+  local u = uci.cursor(write_dir)
+  local named = utils.write_uci_section(u, 'network', {
+    [".name"] = "globals",
+    [".type"] = "globals",
+    [".anonymous"] = false,
+    ula_prefix = "fd8e:f40a:fede::/48"
+  })
+  local anonymous = utils.write_uci_section(u, 'network', {
+    [".anonymous"] = true,
+    [".name"] = "cfg0c1ec7",
+    [".type"] = "switch_vlan",
+    ports = "0t 1",
+    device = "switch0",
+    vlan = "2"
+  })
+  luaunit.assertEquals(named, 'globals')
+  luaunit.assertEquals(type(anonymous), 'string')
+  luaunit.assertTrue(#anonymous > 0)
+  u:commit('network')
+  local contents = io.open(write_dir .. '/network'):read('*all')
+  luaunit.assertNotNil(string.find(contents, "config globals 'globals'"))
+  luaunit.assertNotNil(string.find(contents, "config switch_vlan"))
+end
+
 function TestUtils.test_write_uci_section_order()
   local u = uci.cursor(write_dir)
   utils.write_uci_section(u, 'network', {

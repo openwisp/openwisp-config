@@ -23,12 +23,61 @@ local standard = uci.cursor(standard_path)
 -- unmanaged cursor
 local unmanaged = uci.cursor(unmanaged_path, uci_tmp_path)
 
-for file in lfs.dir(unmanaged_path) do
-  if file ~= '.' and file ~= '..' then
-    for key, section in pairs(unmanaged:get_all(file)) do
-      standard:delete(file, key)
-      utils.write_uci_section(standard, file, section, true)
+local function read_indices(path)
+  local indices = {}
+  local file = io.open(path, 'r')
+  if not file then return indices end
+  local line_number = 0
+  for line in file:lines() do
+    line_number = line_number + 1
+    if string.match(line, '%S') then
+      local index = tonumber(line)
+      if index and index == math.floor(index) and index >= 0 then
+        indices[line_number] = index
+      else
+        print('WARNING: invalid index in ' .. path .. ' at line ' .. line_number)
+      end
     end
-    standard:commit(file)
   end
+  file:close()
+  return indices
+end
+
+local function restore_file(file)
+  local sections = {}
+  unmanaged:foreach(file, nil, function(section)
+    table.insert(sections, section)
+  end)
+  local indices = read_indices(unmanaged_path .. file .. '.index')
+  local restored = {}
+  for position, section in ipairs(sections) do
+    standard:delete(file, section['.name'])
+    local name = utils.write_uci_section(standard, file, section, true)
+    if name and indices[position] then
+      table.insert(restored, {name = name, index = indices[position], position = position})
+    end
+  end
+  if #restored > 0 then
+    local count = 0
+    standard:foreach(file, nil, function()
+      count = count + 1
+    end)
+    table.sort(restored, function(a, b)
+      if a.index == b.index then return a.position < b.position end
+      return a.index < b.index
+    end)
+    local previous_target = -1
+    for _, item in ipairs(restored) do
+      local target = item.index
+      if target <= previous_target then target = previous_target + 1 end
+      if target > count - 1 then target = count - 1 end
+      standard:reorder(file, item.name, target)
+      previous_target = target
+    end
+  end
+  standard:commit(file)
+end
+
+for file in lfs.dir(unmanaged_path) do
+  if file ~= '.' and file ~= '..' and not string.match(file, '%.index$') then restore_file(file) end
 end
