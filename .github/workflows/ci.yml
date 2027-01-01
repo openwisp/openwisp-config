@@ -42,7 +42,7 @@ jobs:
 
       - name: Prepare APT cache
         # Pilot: this pin predates the next openwisp-actions release.
-        uses: openwisp/openwisp-actions/.github/actions/apt-cache@0617d6c25a423dd924c1bfba3845e9c127260464 # zizmor: ignore[stale-action-refs]
+        uses: openwisp/openwisp-actions/.github/actions/apt-cache@aead19e4745e5547528a69ad3fe1e04bac214d2d # zizmor: ignore[stale-action-refs]
         with:
           mode: restore
           image-os: ${{ steps.platform.outputs.image_os }}
@@ -64,7 +64,7 @@ jobs:
         run: ./install-ci-deps.sh
 
       - name: Save APT downloads
-        uses: openwisp/openwisp-actions/.github/actions/apt-cache@0617d6c25a423dd924c1bfba3845e9c127260464 # zizmor: ignore[stale-action-refs]
+        uses: openwisp/openwisp-actions/.github/actions/apt-cache@aead19e4745e5547528a69ad3fe1e04bac214d2d # zizmor: ignore[stale-action-refs]
         with:
           mode: save
           image-os: ${{ steps.platform.outputs.image_os }}
